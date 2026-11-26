@@ -2,10 +2,12 @@ local M = {}
 
 local SHELL = "com.superlogical.terminal.shell"
 local TERMINAL = "com.superlogical.terminal"
+local DIR = debug.getinfo(1, "S").source:gsub("^@", ""):match("^(.*)/[^/]*$")
 
 local AGENTS = {
   { id = "claude", title = "Claude Code", argv = { "claude" }, instruct = "--append-system-prompt" },
   { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat", "--trust-workspace", "--agent", "rex-launcher" } },
+  { id = "opencode", title = "OpenCode", argv = { "opencode", "--standalone" }, instruct_env = "OPENCODE_CONFIG_CONTENT" },
 }
 
 local AUTONOMY = "You're running in a background tab. The human isn't watching live; they get a notification"
@@ -122,8 +124,17 @@ local function open_tab(ctx, label, dir, command)
   if err ~= nil then fail("couldn't open a tab: " .. tostring(err)) end
 end
 
+local function json_string(text)
+  return '"' .. text:gsub('[\\"]', '\\%0') .. '"'
+end
+
 local function agent_command(agent, hint)
   local command = {}
+  if agent.instruct_env ~= nil then
+    local files = { json_string(DIR .. "/opencode/autonomy.md") }
+    if hint then files[#files + 1] = json_string(DIR .. "/kiro/agent-launcher-branch.md") end
+    command = { "env", agent.instruct_env .. '={"instructions":[' .. table.concat(files, ",") .. "]}" }
+  end
   for _, part in ipairs(agent.argv) do command[#command + 1] = part end
   if agent.instruct ~= nil then
     command[#command + 1] = agent.instruct
@@ -177,9 +188,9 @@ function M.setup(opts)
   rex.action{
     name = "agent_new",
     title = "Agent: New Session…",
-    description = "Start Claude Code or Kiro in a new tab, in this checkout or a new worktree.",
+    description = "Start Claude Code, Kiro or OpenCode in a new tab, in this checkout or a new worktree.",
     category = "Agent",
-    keywords = "agent claude kiro worktree session launch new",
+    keywords = "agent claude kiro opencode worktree session launch new",
     run = function(ctx) new_session(ctx) end,
   }
 
