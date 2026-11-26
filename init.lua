@@ -5,7 +5,7 @@ local TERMINAL = "com.superlogical.terminal"
 
 local AGENTS = {
   { id = "claude", title = "Claude Code", argv = { "claude" }, instruct = "--append-system-prompt" },
-  { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat" } },
+  { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat", "--trust-workspace" } },
 }
 
 local RENAME_HINT = "You are working in a fresh git worktree on the temporary branch %s."
