@@ -4,18 +4,21 @@ local SHELL = "com.superlogical.terminal.shell"
 local TERMINAL = "com.superlogical.terminal"
 
 local AGENTS = {
-  { id = "claude", title = "Claude Code", argv = { "claude" } },
+  { id = "claude", title = "Claude Code", argv = { "claude" }, instruct = "--append-system-prompt" },
   { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat" } },
 }
+
+local RENAME_HINT = "You are working in a fresh git worktree on the temporary branch %s."
+  .. " Once you understand the user's task, and before your first commit, rename the branch"
+  .. " to a short descriptive kebab-case name with `git branch -m <name>`. Rename it only once."
 
 local WORKTREE_SCRIPT = [[
 set -e
 default=$1
 branch=$2
-program=$3
-shift 3
+shift 2
 if git show-ref --verify --quiet "refs/heads/$branch"; then
-  echo "Branch $branch already exists. Pick another name."
+  echo "Branch $branch already exists."
   exit 1
 fi
 if [ -n "$default" ]; then
@@ -24,16 +27,22 @@ if [ -n "$default" ]; then
 else
   base=@
 fi
+wt switch --create "$branch" --base "$base" --no-cd
+path=$(git worktree list --porcelain | awk -v ref="branch refs/heads/$branch" '/^worktree /{p=substr($0,10)} $0==ref{print p}')
+if [ -z "$path" ]; then
+  echo "No worktree was created for $branch."
+  exit 1
+fi
 set +e
 cleanup() {
-  git worktree list --porcelain | grep -Fqx "branch refs/heads/$branch" || return 0
-  wt remove --foreground --yes "$branch"
+  [ -d "$path" ] || return 0
+  wt remove --foreground --yes "$path"
 }
 trap 'trap - HUP TERM; cleanup >/dev/null 2>&1; exit 129' HUP TERM
-wt switch --create "$branch" --base "$base" --no-cd -x "$program" -- "$@"
+(cd "$path" && exec "$@")
 trap - HUP TERM
 if ! cleanup; then
-  printf '\nThe worktree for %s was kept. Press enter to close.' "$branch"
+  printf '\nThe worktree at %s was kept. Press enter to close.' "$path"
   read -r _
 fi
 ]]
@@ -78,16 +87,6 @@ local function pick(spec)
     return nil
   end
   return answer
-end
-
-local function input(spec)
-  local answer, reason = rex.ui.input(spec)
-  if answer == nil then
-    if reason == "busy" then fail("Rex is already asking something else. Answer or close that, then try again.") end
-    return nil
-  end
-  if type(answer) == "table" then answer = answer.text end
-  return trim(answer)
 end
 
 local function choose_agent()
@@ -150,16 +149,14 @@ local function new_session(ctx)
     return
   end
 
-  local branch = input{
-    title = "Branch for the new worktree",
-    placeholder = "Branch name",
-    value = "agent/" .. os.date("%Y%m%d-%H%M"),
-  }
-  if branch == nil or branch == "" then return end
-
+  local branch = "agent/" .. os.date("%Y%m%d-%H%M%S")
   local command = { "sh", "-c", WORKTREE_SCRIPT, "agent-launcher", base, branch }
   for _, part in ipairs(agent.argv) do command[#command + 1] = part end
-  open_tab(ctx, agent.title .. ": " .. branch, root, command)
+  if agent.instruct ~= nil then
+    command[#command + 1] = agent.instruct
+    command[#command + 1] = string.format(RENAME_HINT, branch)
+  end
+  open_tab(ctx, agent.title .. ": " .. repo .. " worktree", root, command)
 end
 
 function M.setup(opts)
