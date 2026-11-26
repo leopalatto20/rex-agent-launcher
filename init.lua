@@ -10,10 +10,6 @@ local AGENTS = {
   { id = "opencode", title = "OpenCode", argv = { "opencode", "--standalone" }, instruct_env = "OPENCODE_CONFIG_CONTENT" },
 }
 
-local AUTONOMY = "You're running in a background tab. The human isn't watching live; they get a notification"
-  .. " when you stop and come back later. Keep working through everything that doesn't need them."
-  .. " When you do stop, end with one clear question or decision, not a progress recap."
-
 local RENAME_HINT = "You are working in a fresh git worktree on the temporary branch %s."
   .. " Once you understand the user's task, and before your first commit, rename the branch"
   .. " to a short descriptive kebab-case name with `git branch -m <name>`. Rename it only once."
@@ -128,6 +124,15 @@ local function json_string(text)
   return '"' .. text:gsub('[\\"]', '\\%0') .. '"'
 end
 
+local function instruction_text(name)
+  local path = DIR .. "/instructions/" .. name
+  local file, err = io.open(path, "r")
+  if file == nil then fail("couldn't read " .. path .. ": " .. tostring(err)) end
+  local text = file:read("*a")
+  file:close()
+  return trim((text:gsub("^#[^\n]*\n", "")))
+end
+
 local function agent_command(agent, hint)
   local command = {}
   if agent.instruct_env ~= nil then
@@ -138,7 +143,8 @@ local function agent_command(agent, hint)
   for _, part in ipairs(agent.argv) do command[#command + 1] = part end
   if agent.instruct ~= nil then
     command[#command + 1] = agent.instruct
-    command[#command + 1] = hint and (AUTONOMY .. " " .. hint) or AUTONOMY
+    local autonomy = instruction_text("autonomy.md")
+    command[#command + 1] = hint and (autonomy .. " " .. hint) or autonomy
   end
   return command
 end
