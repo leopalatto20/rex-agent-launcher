@@ -14,8 +14,28 @@ default=$1
 branch=$2
 program=$3
 shift 3
-git fetch origin "$default"
-exec wt switch --create "$branch" --base "origin/$default" --no-cd -x "$program" -- "$@"
+if git show-ref --verify --quiet "refs/heads/$branch"; then
+  echo "Branch $branch already exists. Pick another name."
+  exit 1
+fi
+if [ -n "$default" ]; then
+  git fetch origin "$default"
+  base="origin/$default"
+else
+  base=@
+fi
+set +e
+cleanup() {
+  git worktree list --porcelain | grep -Fqx "branch refs/heads/$branch" || return 0
+  wt remove --foreground --yes "$branch"
+}
+trap 'trap - HUP TERM; cleanup >/dev/null 2>&1; exit 129' HUP TERM
+wt switch --create "$branch" --base "$base" --no-cd -x "$program" -- "$@"
+trap - HUP TERM
+if ! cleanup; then
+  printf '\nThe worktree for %s was kept. Press enter to close.' "$branch"
+  read -r _
+fi
 ]]
 
 local function fail(message)
@@ -83,6 +103,7 @@ local function choose_agent()
 end
 
 local function default_branch(root)
+  if git(root, "remote", "get-url", "origin") == nil then return "" end
   local head = git(root, "symbolic-ref", "--short", "refs/remotes/origin/HEAD")
   if head ~= nil and head:sub(1, 7) == "origin/" then return head:sub(8) end
   return "main"
@@ -118,7 +139,8 @@ local function new_session(ctx)
     placeholder = "Where should it work?",
     items = {
       { id = "checkout", title = "Current checkout", subtitle = root },
-      { id = "worktree", title = "New worktree", subtitle = "From a fresh origin/" .. base },
+      { id = "worktree", title = "New worktree", subtitle = base == "" and "From local HEAD, removed when the agent exits"
+        or "From a fresh origin/" .. base .. ", removed when the agent exits" },
     },
   }
   if where == nil then return end
