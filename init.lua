@@ -131,8 +131,8 @@ end
 local function agent_command(agent, hint)
   local command = {}
   if agent.instruct_env ~= nil then
-    local files = { json_string(DIR .. "/opencode/autonomy.md") }
-    if hint then files[#files + 1] = json_string(DIR .. "/kiro/agent-launcher-branch.md") end
+    local files = { json_string(DIR .. "/instructions/autonomy.md") }
+    if hint then files[#files + 1] = json_string(DIR .. "/instructions/worktree-branch.md") end
     command = { "env", agent.instruct_env .. '={"instructions":[' .. table.concat(files, ",") .. "]}" }
   end
   for _, part in ipairs(agent.argv) do command[#command + 1] = part end
