@@ -5,8 +5,12 @@ local TERMINAL = "com.superlogical.terminal"
 
 local AGENTS = {
   { id = "claude", title = "Claude Code", argv = { "claude" }, instruct = "--append-system-prompt" },
-  { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat", "--trust-workspace" } },
+  { id = "kiro", title = "Kiro", argv = { "kiro-cli", "chat", "--trust-workspace", "--agent", "rex-launcher" } },
 }
+
+local AUTONOMY = "You're running in a background tab. The human isn't watching live; they get a notification"
+  .. " when you stop and come back later. Keep working through everything that doesn't need them."
+  .. " When you do stop, end with one clear question or decision, not a progress recap."
 
 local RENAME_HINT = "You are working in a fresh git worktree on the temporary branch %s."
   .. " Once you understand the user's task, and before your first commit, rename the branch"
@@ -118,6 +122,16 @@ local function open_tab(ctx, label, dir, command)
   if err ~= nil then fail("couldn't open a tab: " .. tostring(err)) end
 end
 
+local function agent_command(agent, hint)
+  local command = {}
+  for _, part in ipairs(agent.argv) do command[#command + 1] = part end
+  if agent.instruct ~= nil then
+    command[#command + 1] = agent.instruct
+    command[#command + 1] = hint and (AUTONOMY .. " " .. hint) or AUTONOMY
+  end
+  return command
+end
+
 local function new_session(ctx)
   local dir = pane_cwd(ctx)
   if dir == nil then fail("couldn't tell which folder this pane is in.") end
@@ -127,7 +141,7 @@ local function new_session(ctx)
 
   local root = git(dir, "rev-parse", "--show-toplevel")
   if root == nil then
-    open_tab(ctx, agent.title .. ": " .. dir:match("([^/]+)/*$"), dir, agent.argv)
+    open_tab(ctx, agent.title .. ": " .. dir:match("([^/]+)/*$"), dir, agent_command(agent))
     return
   end
   local repo = root:match("([^/]+)/*$")
@@ -145,16 +159,14 @@ local function new_session(ctx)
   if where == nil then return end
 
   if where == "checkout" then
-    open_tab(ctx, agent.title .. ": " .. repo, root, agent.argv)
+    open_tab(ctx, agent.title .. ": " .. repo, root, agent_command(agent))
     return
   end
 
   local branch = "agent/" .. os.date("%Y%m%d-%H%M%S")
   local command = { "sh", "-c", WORKTREE_SCRIPT, "agent-launcher", base, branch }
-  for _, part in ipairs(agent.argv) do command[#command + 1] = part end
-  if agent.instruct ~= nil then
-    command[#command + 1] = agent.instruct
-    command[#command + 1] = string.format(RENAME_HINT, branch)
+  for _, part in ipairs(agent_command(agent, string.format(RENAME_HINT, branch))) do
+    command[#command + 1] = part
   end
   open_tab(ctx, agent.title .. ": " .. repo .. " worktree", root, command)
 end
