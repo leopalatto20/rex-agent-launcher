@@ -89,10 +89,6 @@ Agents are a plain list at the top of [`init.lua`](init.lua):
 
 An agent with neither gets no instructions from the launcher.
 
-## Contributing
-
-Issues and pull requests are welcome. Please keep changes small and focused, and test them by running `rex do agent_new` in a git repo, a repo without `origin`, and a non-git folder.
-
 ## License
 
 [MIT](LICENSE)
